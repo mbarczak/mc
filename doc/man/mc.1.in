@@ -570,6 +570,20 @@ search pattern will be used for current search.
 .P
 Besides the filename characters, you can also use wildcard
 characters '*' and '?'.
+.P
+If the
+.I Show only matches
+option is enabled in the
+.\"LINK2"
+Panel options
+.\"Panel options"
+dialog, files and directories whose names don't contain the typed letters are
+hidden from the panel. The parent directory and marked files are always shown.
+Moving the selection bar and marking files keep the panel filtered. The
+.I Esc
+key, changing the directory, switching to the other panel and commands such as
+Copy or Delete show all files again. Such a command is applied to the file
+selected in the filtered panel. Files in a panelized panel are not hidden.
 .\"NODE "  Shell Command Line"
 .SH "  Shell Command Line"
 This section lists keys which are useful to avoid excessive typing when
@@ -2066,7 +2080,9 @@ You can specify how the
 Quick search
 .\"Quick search"
 mode should work: case insensitively, case sensitively or be matched
-to the panel sort order: case sensitive or not.
+to the panel sort order: case sensitive or not. If
+.I Show only matches
+is enabled, files that don't match are hidden while searching.
 .\"NODE "    Confirmation"
 .SH "    Confirmation"
 In this dialog you configure the confirmation options for file deletion,

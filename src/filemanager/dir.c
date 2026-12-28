@@ -837,3 +837,55 @@ file_filter_clear (file_filter_t *filter)
 }
 
 /* --------------------------------------------------------------------------------------------- */
+/**
+ * Hide entries that don't match the search. ".." and marked files are never hidden.
+ *
+ * @param list directory list
+ * @param search search object
+ * @param hidden list where to move the hidden entries
+ */
+
+void
+dir_list_filter (dir_list *list, mc_search_t *search, dir_list *hidden)
+{
+    int i;
+    int len = 0;
+
+    for (i = 0; i < list->len; i++)
+    {
+        const file_entry_t *fentry = &list->list[i];
+
+        if (fentry->f.marked != 0 || DIR_IS_DOTDOT (fentry->fname->str)
+            || mc_search_run (search, fentry->fname->str, 0, fentry->fname->len, NULL)
+            || (hidden->len == hidden->size && !dir_list_grow (hidden, DIR_LIST_RESIZE_STEP)))
+            list->list[len++] = *fentry;
+        else
+            hidden->list[hidden->len++] = *fentry;
+    }
+
+    list->len = len;
+}
+
+/* --------------------------------------------------------------------------------------------- */
+/**
+ * Append hidden entries to the directory list. The list should be sorted after that.
+ *
+ * @param list directory list
+ * @param hidden list filled by dir_list_filter(), it becomes empty
+ */
+
+void
+dir_list_unfilter (dir_list *list, dir_list *hidden)
+{
+    const int missing = list->len + hidden->len - list->size;
+
+    if (hidden->len == 0 || (missing > 0 && !dir_list_grow (list, missing)))
+        return;
+
+    memcpy (&list->list[list->len], hidden->list, hidden->len * sizeof (file_entry_t));
+    list->len += hidden->len;
+    hidden->len = 0;
+    dir_list_free_list (hidden);
+}
+
+/* --------------------------------------------------------------------------------------------- */

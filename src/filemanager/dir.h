@@ -103,6 +103,8 @@ int sort_inode (file_entry_t *a, file_entry_t *b);
 gboolean if_link_is_exe (const vfs_path_t *full_name, const file_entry_t *file);
 
 void file_filter_clear (file_filter_t *filter);
+void dir_list_filter (dir_list *list, mc_search_t *search, dir_list *hidden);
+void dir_list_unfilter (dir_list *list, dir_list *hidden);
 
 /*** inline functions ****************************************************************************/
 

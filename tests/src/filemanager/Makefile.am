@@ -14,6 +14,7 @@ LDADD = \
 
 TESTS = \
 	cd_to \
+	dir_list_filter \
 	examine_cd \
 	exec_get_export_variables_ext \
 	ext__exec_make_shell_string \
@@ -21,12 +22,16 @@ TESTS = \
 	filegui_is_wildcarded \
 	get_random_hint \
 	has_unquoted_metacharacters \
+	quick_search_filter \
 	update_panels
 
 check_PROGRAMS = $(TESTS)
 
 cd_to_SOURCES = \
 	cd_to.c
+
+dir_list_filter_SOURCES = \
+	dir_list_filter.c
 
 examine_cd_SOURCES = \
 	examine_cd.c
@@ -48,6 +53,9 @@ filegui_is_wildcarded_SOURCES = \
 
 has_unquoted_metacharacters_SOURCES = \
 	has_unquoted_metacharacters.c
+
+quick_search_filter_SOURCES = \
+	quick_search_filter.c
 
 update_panels_SOURCES = \
 	update_panels.c

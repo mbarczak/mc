@@ -2695,6 +2695,74 @@ panel_do_set_filter (WPanel *panel)
 }
 
 /* --------------------------------------------------------------------------------------------- */
+/** Check whether quick search hides files in the panel */
+
+static gboolean
+quick_filter_is_active (const WPanel *panel)
+{
+    return panels_options.qsearch_filter && panel->quick_search.active && !panel->is_panelized
+        && panel->quick_search.buffer->len != 0;
+}
+
+/* --------------------------------------------------------------------------------------------- */
+/** Create search object for the current quick search string */
+
+static mc_search_t *
+quick_search_new (const WPanel *panel)
+{
+    mc_search_t *search;
+    char *reg_exp, *esc_str;
+
+    reg_exp = g_strdup_printf (quick_filter_is_active (panel) ? "*%s*" : "%s*",
+                               panel->quick_search.buffer->str);
+    esc_str = str_escape (reg_exp, -1, ",|\\{}[]", TRUE);
+    search = mc_search_new (esc_str, NULL);
+    search->search_type = MC_SEARCH_T_GLOB;
+    search->is_entire_line = TRUE;
+
+    switch (panels_options.qsearch_mode)
+    {
+    case QSEARCH_CASE_SENSITIVE:
+        search->is_case_sensitive = TRUE;
+        break;
+    case QSEARCH_CASE_INSENSITIVE:
+        search->is_case_sensitive = FALSE;
+        break;
+    default:
+        search->is_case_sensitive = panel->sort_info.case_sensitive;
+        break;
+    }
+
+    g_free (reg_exp);
+    g_free (esc_str);
+
+    return search;
+}
+
+/* --------------------------------------------------------------------------------------------- */
+/** Show files hidden by quick search again and keep the current file */
+
+static void
+quick_filter_restore (WPanel *panel)
+{
+    const file_entry_t *fe;
+    const GString *fname;
+
+    if (panel->quick_search.hidden.len == 0)
+        return;
+
+    // sorting moves entries, but not their names
+    fe = panel_current_entry (panel);
+    fname = fe != NULL ? fe->fname : NULL;
+
+    dir_list_unfilter (&panel->dir, &panel->quick_search.hidden);
+    // in the unsorted panel, filtered out files get to the end until reread
+    dir_list_sort (&panel->dir, panel->sort_field->sort_routine, &panel->sort_info);
+    panel_set_current_by_name (panel, fname != NULL ? fname->str : NULL);
+    panel->dirty = TRUE;
+}
+
+/* --------------------------------------------------------------------------------------------- */
 /** Incremental search of a file name in the panel.
  * @param panel instance of WPanel structure
  * @param c_code key code
@@ -2708,7 +2776,7 @@ do_search (WPanel *panel, int c_code)
     gboolean wrapped = FALSE;
     char *act;
     mc_search_t *search;
-    char *reg_exp, *esc_str;
+    gboolean filter;
     gboolean is_found = FALSE;
 
     if (c_code == KEY_BACKSPACE)
@@ -2718,6 +2786,7 @@ do_search (WPanel *panel, int c_code)
             act = panel->quick_search.buffer->str + panel->quick_search.buffer->len;
             str_prev_noncomb_char (&act, panel->quick_search.buffer->str);
             g_string_set_size (panel->quick_search.buffer, act - panel->quick_search.buffer->str);
+            quick_filter_restore (panel);
         }
         panel->quick_search.chpoint = 0;
     }
@@ -2746,28 +2815,12 @@ do_search (WPanel *panel, int c_code)
         }
     }
 
-    reg_exp = g_strdup_printf ("%s*", panel->quick_search.buffer->str);
-    esc_str = str_escape (reg_exp, -1, ",|\\{}[]", TRUE);
-    search = mc_search_new (esc_str, NULL);
-    search->search_type = MC_SEARCH_T_GLOB;
-    search->is_entire_line = TRUE;
-
-    switch (panels_options.qsearch_mode)
-    {
-    case QSEARCH_CASE_SENSITIVE:
-        search->is_case_sensitive = TRUE;
-        break;
-    case QSEARCH_CASE_INSENSITIVE:
-        search->is_case_sensitive = FALSE;
-        break;
-    default:
-        search->is_case_sensitive = panel->sort_info.case_sensitive;
-        break;
-    }
+    search = quick_search_new (panel);
+    filter = quick_filter_is_active (panel);
 
     curr = panel->current;
 
-    for (i = panel->current; !wrapped || i != panel->current; i++)
+    for (i = panel->current; panel->dir.len != 0 && (!wrapped || i != panel->current); i++)
     {
         if (i >= panel->dir.len)
         {
@@ -2788,7 +2841,21 @@ do_search (WPanel *panel, int c_code)
     {
         unselect_item (panel);
         panel->current = curr;
+        if (filter)
+        {
+            const GString *fname = panel->dir.list[curr].fname;
+
+            dir_list_filter (&panel->dir, search, &panel->quick_search.hidden);
+            panel_set_current_by_name (panel, fname->str);
+        }
         select_item (panel);
+        widget_draw (WIDGET (panel));
+    }
+    else if (filter && c_code == 0)
+    {
+        // Previous search string doesn't match anything in this directory
+        g_string_set_size (panel->quick_search.buffer, 0);
+        quick_filter_restore (panel);
         widget_draw (WIDGET (panel));
     }
     else if (c_code != KEY_BACKSPACE)
@@ -2798,8 +2865,6 @@ do_search (WPanel *panel, int c_code)
         g_string_set_size (panel->quick_search.buffer, act - panel->quick_search.buffer->str);
     }
     mc_search_free (search);
-    g_free (reg_exp);
-    g_free (esc_str);
 }
 
 /* --------------------------------------------------------------------------------------------- */
@@ -2849,7 +2914,13 @@ stop_search (WPanel *panel)
     if (panel->quick_search.buffer->len != 0)
         mc_g_string_copy (panel->quick_search.prev_buffer, panel->quick_search.buffer);
 
-    display_mini_info (panel);
+    if (panel->quick_search.hidden.len != 0)
+    {
+        quick_filter_restore (panel);
+        widget_draw (WIDGET (panel));
+    }
+    else
+        display_mini_info (panel);
 }
 
 /* --------------------------------------------------------------------------------------------- */
@@ -3530,7 +3601,8 @@ panel_execute_cmd (WPanel *panel, long command)
 {
     int res = MSG_HANDLED;
 
-    if (command != CK_Search)
+    // Keep the panel filtered when user moves in it or marks files
+    if (command != CK_Search && (command == CK_SearchStop || !quick_filter_is_active (panel)))
         stop_search (panel);
 
     switch (command)
@@ -4425,7 +4497,10 @@ panel_clean_dir (WPanel *panel)
     panel->marked = 0;
     panel->dirs_marked = 0;
     panel->total = 0;
+    if (panel->quick_search.active && panel->quick_search.buffer->len != 0)
+        mc_g_string_copy (panel->quick_search.prev_buffer, panel->quick_search.buffer);
     panel->quick_search.active = FALSE;
+    dir_list_free_list (&panel->quick_search.hidden);
     panel->is_panelized = FALSE;
     panel->dirty = TRUE;
     panel->content_shift = 0;
@@ -4653,9 +4728,19 @@ panel_reload (WPanel *panel)
     memset (&(panel->dir_stat), 0, sizeof (panel->dir_stat));
     show_dir (panel);
 
+    dir_list_free_list (&panel->quick_search.hidden);
     if (!dir_list_reload (&panel->dir, panel->cwd_vpath, panel->sort_field->sort_routine,
                           &panel->sort_info, &panel->filter))
         message (D_ERROR, MSG_ERROR, _ ("Cannot read directory contents"));
+
+    if (quick_filter_is_active (panel))
+    {
+        mc_search_t *search;
+
+        search = quick_search_new (panel);
+        dir_list_filter (&panel->dir, search, &panel->quick_search.hidden);
+        mc_search_free (search);
+    }
 
     panel->dirty = TRUE;
 

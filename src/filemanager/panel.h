@@ -134,6 +134,7 @@ typedef struct
         GString *prev_buffer;
         char ch[MB_LEN_MAX];  // Buffer for multi-byte character
         int chpoint;          // Point after last characters in @ch
+        dir_list hidden;      // Files hidden by quick search
     } quick_search;
 
     unsigned int content_shift;  // Number of characters of filename need to skip from left side

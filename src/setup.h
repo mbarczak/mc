@@ -55,6 +55,7 @@ typedef struct
     gboolean filetype_mode;     // If TRUE then add per file type highlighting
     gboolean permission_mode;   // If TRUE, we use permission highlighting
     qsearch_mode_t qsearch_mode;  // Quick search mode
+    gboolean qsearch_filter;      // If TRUE, quick search hides files that don't match
     select_flags_t select_flags;  // Select/unselect file flags
 } panels_options_t;
 
